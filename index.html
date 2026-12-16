@@ -47,11 +47,11 @@ main{max-width:1100px;margin:0 auto;padding:16px}
 .hero svg{width:100%;height:100%;display:block;min-height:220px}
 .hero .big{color:var(--gold2)}
 @media(max-width:640px){.hero{grid-template-columns:1fr}.hero svg{min-height:170px;max-height:200px}.g3{grid-template-columns:repeat(2,minmax(0,1fr))}}
-nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--navy);display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom);z-index:6;border-top:1px solid #2a3f6c}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--navy);display:grid;grid-template-columns:repeat(6,minmax(0,1fr));padding-bottom:env(safe-area-inset-bottom);z-index:6;border-top:1px solid #2a3f6c}
 nav.tabs a{color:#c7cee0;text-decoration:none;font-size:11px;text-align:center;padding:8px 2px 6px;min-height:56px;display:flex;flex-direction:column;align-items:center;gap:3px}
 nav.tabs a svg{width:22px;height:22px}
 nav.tabs a[aria-current=page]{color:var(--gold2)}
-@media(min-width:900px){nav.tabs{position:sticky;top:52px;bottom:auto;grid-template-columns:repeat(7,auto);justify-content:center;gap:6px}nav.tabs a{flex-direction:row;font-size:14px;min-height:44px;padding:8px 14px}body{padding-bottom:0}}
+@media(min-width:900px){nav.tabs{position:sticky;top:52px;bottom:auto;grid-template-columns:repeat(6,auto);justify-content:center;gap:6px}nav.tabs a{flex-direction:row;font-size:14px;min-height:44px;padding:8px 14px}body{padding-bottom:0}}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}
 th{font-weight:500;color:var(--mute);font-size:13px}
@@ -63,6 +63,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .steps button{flex:none;scroll-snap-align:start;font-size:13px;min-height:40px;display:flex;align-items:center;gap:6px;padding:0 10px}
 .steps b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--soft);font-size:12px}
 .steps .ok b{background:#0f7c6c;color:#fff}.steps [aria-current=step]{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+.dl{list-style:none;margin:0;padding:0}.dl li{display:grid;grid-template-columns:86px minmax(0,1fr);gap:8px;padding:8px 0;border-bottom:1px dashed var(--line)}.dl .dd{font-variant-numeric:tabular-nums;font-weight:700;color:var(--gold)}
 .fld{margin:12px 0}h4.sub{margin:22px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:16px}h4.sub:first-child{margin-top:0;padding-top:0;border:0}.fl{font-size:14px;color:var(--mute);margin-bottom:6px}
 .seg button{min-height:44px}
 .opts{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}
@@ -161,11 +162,34 @@ for(const t of S.trips){const d=t.discounts||(t.discounts={});
  if(typeof d.jcb==='boolean')d.jcb=d.jcb?'general':'unknown';if(typeof d.fan==='boolean')d.fan=d.fan?'yes':'unknown';
  d.corp??='unknown';d.pts??=0;d.other??=0;
  if(t.budgetMin==null){t.budgetMin=t.budget||0;t.budgetMax=t.budget||0;delete t.budget}
- t.origin??='';}
+ t.origin??='';
+ t.days.forEach((d,i)=>{d.type??='park';d.ticket??='1day';d.lv??=(t.ticketLv&&t.ticketLv[i])||4;if(d.who===undefined)d.who=null});
+ if(!t.nights)syncNights(t);}
 save();
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 const T=()=>S.trips.find(t=>t.id===S.cur)||S.trips[0];
 const mems=t=>t.members.map(id=>S.members.find(m=>m.id===id)).filter(Boolean);
+/* ---------- 日程・宿泊の構造（v0.4） ---------- */
+const DTYPE=[['park','パークで遊ぶ'],['travel','移動だけ'],['relax','ホテル・周辺でゆっくり'],['other','観光・その他']];
+const DTYPE_JA=Object.fromEntries(DTYPE);
+const TKT=[['1day','1デーパスポート'],['after3','アフター3（休日15時〜）'],['after5','アフター5（平日17時〜）']];
+const TKT_FROM={'1day':'09:00','after3':'15:00','after5':'17:00'};
+/* アフター3・アフター5は公式掲載の最低価格（大人/中人/小人）。日によって高くなる */
+const TKT_MIN={after3:[8700,7200,4400],after5:[6000,5200,3800]};
+const wd=ds=>new Date(ds+'T00:00').getDay();
+const isWeekend=ds=>{const w=wd(ds);return w===0||w===6};
+const parkDays=t=>t.days.filter(d=>d.type==='park');
+const dayWho=(t,d)=>{const ms=mems(t);return d.who?ms.filter(m=>d.who.includes(m.id)):ms};
+const NIGHT_OPTS=()=>[...HOTELS.map(h=>[h.id,h.n]),['other','その他のホテル（自由入力）'],['none','泊まらない（自宅・日帰り・車中など）']];
+function mainHotel(t){const c={};(t.nights||[]).forEach(n=>{if(HOTELS.some(h=>h.id===n.hotel))c[n.hotel]=(c[n.hotel]||0)+1});return Object.keys(c).sort((a,b)=>c[b]-c[a])[0]||t.hotelPick||'tdlh'}
+function syncNights(t){const def=mainHotel(t);const out=[];const s=new Date(t.start+'T00:00'),e=new Date(t.end+'T00:00');for(let d=new Date(s),i=0;d<e&&i<14;d.setDate(d.getDate()+1),i++){const ds=ymd(d);out.push((t.nights||[]).find(n=>n.date===ds)||{date:ds,hotel:def,price:null,name:''})}t.nights=out}
+function nightPrice(t,n){if(n.hotel==='none')return 0;if(n.price!=null&&n.price!=='')return +n.price;if(n.hotel==='other')return 0;const h=HOTELS.find(x=>x.id===n.hotel);if(!h)return 0;return t.roomPrice[n.hotel]??Math.round((h.lo+h.hi)/2)}
+const nightPriceKnown=(t,n)=>n.hotel==='none'||(n.price!=null&&n.price!=='')||t.roomPrice[n.hotel]!=null;
+const nightCap=n=>HOTELS.find(x=>x.id===n.hotel)?.cap||4;
+function nightBefore(t,date){const d=new Date(date+'T00:00');d.setDate(d.getDate()-1);const n=(t.nights||[]).find(x=>x.date===ymd(d));return n&&n.hotel!=='none'?n:null}
+const hotelName=n=>n.hotel==='none'?'泊まらない':n.hotel==='other'?(n.name||'その他のホテル'):(HOTELS.find(h=>h.id===n.hotel)?.n||'');
+const md=ds=>`${+ds.slice(5,7)}/${+ds.slice(8)}（${'日月火水木金土'[wd(ds)]}）`;
+
 
 /* ---------- 共通計算 ---------- */
 function dist(a,b){const R=6371000,r=Math.PI/180,dl=(b[0]-a[0])*r,dn=(b[1]-a[1])*r;const h=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h))*1.35}
@@ -259,22 +283,26 @@ async function fetchLive(park){
 function ticketPrice(cls,lv){const p=TICKET[lv]||TICKET[4];return cls==='adult'?p[0]:cls==='junior'?p[1]:cls==='child'?p[2]:0}
 function nights(t){return Math.max(0,Math.round((new Date(t.end)-new Date(t.start))/864e5))}
 function rooms(n,cap){return Math.ceil(n/cap)}
+function ticketPrice2(cls,d){if(d.ticket==='1day')return ticketPrice(cls,d.lv||4);const p=TKT_MIN[d.ticket];return cls==='adult'?p[0]:cls==='junior'?p[1]:cls==='child'?p[2]:0}
+const DAYPARK=3000;/* パーク駐車場1日（推定・要確認） */
 function costCalc(t){
- const ms=mems(t),n=ms.length,ni=nights(t),tier=TIERS[t.tier]||TIERS.std,h=HOTELS.find(x=>x.id===t.hotelPick)||HOTELS[0];
- const rp=t.roomPrice[h.id]??Math.round((h.lo+h.hi)/2);
+ const ms=mems(t),n=ms.length,tier=TIERS[t.tier]||TIERS.std,hn=t.nights.filter(x=>x.hotel!=='none'),ni=hn.length;
+ const mh=HOTELS.find(x=>x.id===mainHotel(t))||HOTELS[0];
  const c={};
- c.hotel=rp*rooms(n,h.cap)*ni;
- c.ticket=t.days.reduce((s,d,i)=>s+ms.reduce((q,m)=>q+ticketPrice(TCLS[m.age],t.ticketLv[i]||4),0),0);
- c.dpa=tier.dpa*1800*t.days.length*ms.filter(m=>m.age!=='a0').length;
+ c.hotel=t.nights.reduce((s,x)=>s+nightPrice(t,x)*rooms(n,nightCap(x)),0);
+ const pd=parkDays(t);
+ c.ticket=pd.reduce((s,d)=>s+dayWho(t,d).reduce((q,m)=>q+ticketPrice2(TCLS[m.age],d),0),0);
+ c.dpa=pd.reduce((s,d)=>s+Math.round(tier.dpa*(d.ticket==='1day'?1:.5))*1800*dayWho(t,d).filter(m=>m.age!=='a0').length,0);
  const tr=t.trans;
- if(tr.mode==='car'){c.fuel=tr.km*2/tr.kmpl*tr.gas*tr.cars;c.toll=tr.toll*2*tr.cars;c.parking=tr.park*ni*tr.cars;c.transit=n*800}
+ if(tr.mode==='car'){const dayTrips=pd.filter(d=>!nightBefore(t,d.date)).length;c.fuel=tr.km*2/tr.kmpl*tr.gas*tr.cars;c.toll=tr.toll*2*tr.cars;c.parking=(tr.park*ni+DAYPARK*dayTrips)*tr.cars;c.transit=n*800}
  else{c.fuel=0;c.toll=0;c.parking=0;c.transit=tr.train*2*n+n*800}
- c.meal=tier.meal*n*t.days.length;c.goods=tier.goods*n;c.other=n*2000;
+ c.meal=t.days.reduce((s,d)=>s+tier.meal*(d.type==='park'?1:.6)*n,0);c.goods=tier.goods*n;c.other=n*2000;
  for(const k in t.costOverride)if(t.costOverride[k]!==''&&t.costOverride[k]!=null)c[k]=Number(t.costOverride[k]);
  const total=Object.values(c).reduce((a,b)=>a+b,0);
- const dd=t.discounts,corpOff=dd.corp==='yes'&&h.k==='ディズニーホテル'?Math.round(c.hotel*0.1):0;
+ const dd=t.discounts;
+ const corpOff=dd.corp==='yes'&&t.costOverride.hotel==null?Math.round(t.nights.filter(x=>HOTELS.find(h=>h.id===x.hotel)?.k==='ディズニーホテル').reduce((s,x)=>s+nightPrice(t,x)*rooms(n,nightCap(x)),0)*.1):0;
  const disc=Number(dd.other||0)+Number(dd.pts||0)+corpOff;
- return{corpOff,c,total,disc,after:total-disc,per:n?(total-disc)/n:0,n,ni,rooms:rooms(n,h.cap),h,rp};
+ return{corpOff,c,total,disc,after:total-disc,per:n?(total-disc)/n:0,n,ni,rooms:rooms(n,mh.cap),h:mh,rp:t.roomPrice[mh.id]??Math.round((mh.lo+mh.hi)/2)};
 }
 
 const BUDGETS=[[0,0,'未設定'],[0,500000,'〜50万円'],[500000,700000,'50〜70万円'],[700000,900000,'70〜90万円'],[900000,1100000,'90〜110万円'],[1100000,1300000,'110〜130万円'],[1300000,1600000,'130〜160万円'],[1600000,0,'160万円〜']];
@@ -309,12 +337,26 @@ function bindDiscount(t){[['dJ','jcb'],['dF','fan'],['dC','corp']].forEach(([id,
 
 /* ---------- 予約開始日 ---------- */
 function bookOpen(dateStr){const d=new Date(dateStr+'T00:00:00');const y=d.getFullYear(),m=d.getMonth()-4,day=d.getDate();const c=new Date(y,m,day,11,0);if(c.getMonth()!==((m%12)+12)%12)return new Date(y,m+1,1,11,0);return c}
+function monthsBefore(ds,m,h){const d=new Date(ds+'T00:00');const y=d.getFullYear(),mo=d.getMonth()-m,day=d.getDate();const c=new Date(y,mo,day,h,0);if(c.getMonth()!==((mo%12)+12)%12)return new Date(y,mo+1,1,h,0);return c}
+function deadlines(t){const L=[];
+ t.nights.forEach(n=>{const h=HOTELS.find(x=>x.id===n.hotel);if(h&&h.k==='ディズニーホテル')L.push({at:bookOpen(n.date),n:`${h.n.replace('東京ディズニーシー・','').replace('東京ディズニーリゾート・','')} 予約開始（${md(n.date)}泊）`,k:'客室のみ：宿泊日の4か月前同日11:00。連泊を1回で取れるかは要確認',src:'real'});
+  else if(h)L.push({at:null,n:`${h.n} の予約（${md(n.date)}泊）`,k:'予約受付の開始時期は施設ごとに異なるため公式・予約サイトで確認',src:'todo'});
+  else if(n.hotel==='other')L.push({at:null,n:`${n.name||'その他のホテル'} の予約（${md(n.date)}泊）`,k:'予約サイトで手配',src:'todo'})});
+ const dh=t.nights.some(n=>HOTELS.find(x=>x.id===n.hotel)?.k==='ディズニーホテル');
+ const fr=(t.nights.find(n=>HOTELS.find(x=>x.id===n.hotel)?.k==='ディズニーホテル')||{}).date;
+ if(dh&&fr)L.push({at:monthsBefore(fr,3,10),n:`ディズニーホテル内レストランの受付開始（${md(fr)}分〜）`,k:'利用日の3か月前10:00。2日目以降は1日ずつ後ろにずれる。シェフ・ミッキーは1か月前10:00（まとめ記事情報・要確認）',src:'est'});
+ if(parkDays(t).length)L.push({at:null,n:'パークチケットの購入',k:'日付指定・変動価格。販売開始時期は公式で確認（未確認）',src:'todo'});
+ const w=new Date(t.start+'T09:00');w.setDate(w.getDate()-7);L.push({at:w,n:'天気・持ち物・営業時間・休止アトラクションの確認',k:'1週間前',src:'tip'});
+ parkDays(t).forEach(d=>L.push({at:new Date(d.date+'T10:00'),n:`パーク内レストランの当日受付（${md(d.date)}）`,k:'当日10:00から空席のみ（まとめ記事情報・要確認）。DPAは入園後にアプリで購入',src:'est'}));
+ return L.sort((a,b)=>(a.at?a.at.getTime():9e15)-(b.at?b.at.getTime():9e15))}
+function deadlineList(t,lim){const L=deadlines(t),now=new Date();const xs=L.filter(x=>!x.at||x.at>now).slice(0,lim||99);
+ return `<ol class="dl">${xs.map(x=>`<li><span class="dd">${x.at?`${x.at.getMonth()+1}/${x.at.getDate()} ${String(x.at.getHours()).padStart(2,'0')}:${String(x.at.getMinutes()).padStart(2,'0')}`:'時期未定'}</span><span><b>${esc(x.n)}</b>${x.at?` <span class="mute">あと${daysTo(x.at)}日</span>`:''}<div class="mute">${esc(x.k)}</div></span></li>`).join('')}</ol>`}
 const fmtD=d=>`${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}（${'日月火水木金土'[d.getDay()]}）${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
 const daysTo=d=>Math.ceil((d-new Date())/864e5);
 
 /* ---------- 画面 ---------- */
 const ICON={home:'M3 11l9-7 9 7v9h-6v-6H9v6H3z',park:'M12 2l2.5 7.5H22l-6 4.5 2.3 7.5L12 17l-6.3 4.5L8 14 2 9.5h7.5z',hotel:'M3 21V5h10v4h8v12M7 9h2M7 13h2M7 17h2M15 13h2M15 17h2',cost:'M12 3v18M17 7H9.5a3 3 0 000 6h5a3 3 0 010 6H6',plan:'M4 5h16v15H4zM4 9h16M9 3v4M15 3v4',mem:'M9 11a4 4 0 100-8 4 4 0 000 8zM2 21a7 7 0 0114 0M17 11a3 3 0 100-6M22 21a6 6 0 00-5-6',set:'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12l2-1-1-3-2 .3-1.5-1.5.3-2-3-1-1 2h-2l-1-2-3 1 .3 2L6.6 7.3 4.6 7 3.6 10l2 1v2l-2 1 1 3 2-.3 1.5 1.5-.3 2 3 1 1-2h2l1 2 3-1-.3-2 1.5-1.5 2 .3 1-3-2-1z'};
-const VIEWS=[['home','ホーム','home'],['park','AIパーク攻略','park'],['hotel','ホテル','hotel'],['cost','旅行費用','cost'],['plan','旅行プラン','plan'],['members','同行者','mem'],['settings','設定','set']];
+const VIEWS=[['home','ホーム','home'],['park','AIパーク攻略','park'],['hotel','ホテル','hotel'],['cost','旅行費用','cost'],['plan','旅行プラン','plan'],['settings','設定','set']];
 function nav(){const v=view();$('#nav').innerHTML=VIEWS.map(([id,n,ic])=>`<a href="#${id}" ${v===id?'aria-current="page"':''}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="${ICON[ic]}"/></svg>${n}</a>`).join('')}
 const view=()=>{const h=location.hash.slice(1);return VIEWS.some(v=>v[0]===h)?h:'home'};
 let UI={day:0,course:null,cmpOpen:true};
@@ -335,23 +377,24 @@ ${Array.from({length:46},(_,i)=>`<circle cx="${(i*83)%400}" cy="${(i*47)%150}" r
 <path d="M0 238q100-14 200 0t200 0v22H0z" fill="#c9a44c" opacity=".12"/></svg>`;
 
 function vHome(){
- const t=T(),ms=mems(t),cc=costCalc(t),bo=bookOpen(t.start),d=daysTo(new Date(t.start+'T00:00')),bd=daysTo(bo);
- const pl=plan({park:t.days[1]?.park||t.days[0].park,from:(t.days[1]||t.days[0]).from,to:(t.days[1]||t.days[0]).to,course:COURSES.find(c=>c.id===t.course),ms,crowd:t.crowd,happy:HOTELS.find(h=>h.id===t.hotelPick)?.he,trip:t,shows:t.shows});
+ const t=T(),ms=mems(t),cc=costCalc(t),d=daysTo(new Date(t.start+'T00:00'));const fdl=deadlines(t).find(x=>x.at&&x.at>new Date()&&x.src==='real');const bo=fdl?fdl.at:bookOpen(t.start),bd=daysTo(bo);
+ const pd=parkDays(t),rd=pd.reduce((a,b)=>!a||tm(b.to)-tm(b.from)>tm(a.to)-tm(a.from)?b:a,null);
+ const pl=rd?plan({park:rd.park,from:rd.from,to:rd.to,course:COURSES.find(c=>c.id===t.course),ms:dayWho(t,rd),crowd:t.crowd,happy:HOTELS.find(h=>h.id===nightBefore(t,rd.date)?.hotel)?.he,trip:t,shows:t.shows}):null;
  const todo=[
-  [`ホテル予約開始：${fmtD(bo)}`,`あと${bd}日。客室のみ予約は宿泊日の4か月前同日11:00（公式案内の要約・検索で確認）。`,bd<=45],
   ...(t.discounts.jcb==='unknown'||t.discounts.fan==='unknown'||t.discounts.corp==='unknown'?[['割引・会員情報を選択','旅行プランの手順6で選ぶと費用に反映されます。',false,5]]:[]),
   ...(ms.some(m=>m.ageNote)?[['同行者の年齢・条件を入力','年齢区分が仮のままの人がいます（同行者画面）。チケット区分と攻略条件に影響します。',true,1]]:[]),
   ...(!t.budgetMin&&!t.budgetMax?[['予算を設定','旅行プラン画面で範囲を選ぶか、下限・上限を入力。',false,5]]:[]),
   ...(!t.origin?[['出発地と移動手段を入力','旅行費用画面で入力すると交通費が正確になります。',false,5]]:[]),
-  ['パークチケット価格の確定','チケットは日付ごとの変動価格。現在の値は推定です。',false]];
- return `<section class="hero"><div class="txt"><p class="mute" style="color:#c7cee0;margin:0 0 6px">${esc(t.name)}</p><div class="big">あと${d}日</div><p style="margin:.4em 0 1em;color:#e8ebf3">${t.start.replaceAll('-','/')} 〜 ${t.end.slice(5).replace('-','/')}・${ms.length}名・${nights(t)}泊<br>${esc(HOTELS.find(h=>h.id===t.hotelPick)?.n||'')}</p>
+  ...(!t.wiz||!t.wiz[2]?[['日ごとの予定を決める','入園する日・しない日、前泊・後泊を旅行プランの手順3・4で設定。',false,2]]:[])];
+ return `<section class="hero"><div class="txt"><p class="mute" style="color:#c7cee0;margin:0 0 6px">${esc(t.name)}</p><div class="big">あと${d}日</div><p style="margin:.4em 0 1em;color:#e8ebf3">${t.start.replaceAll('-','/')} 〜 ${t.end.slice(5).replace('-','/')}・${ms.length}名・${cc.ni}泊・パーク${pd.length}日<br>${esc(HOTELS.find(h=>h.id===mainHotel(t))?.n||'')}</p>
  <div class="row"><a href="#park"><button class="pri">今日の攻略プランを見る</button></a><a href="#plan" style="color:#e7cf8f">旅行プランを編集</a></div></div>${heroSvg}</section>
  <div class="g3">
-  <div class="card"><div class="mute">ホテル予約開始まで</div><div class="big">${bd}日</div><div class="mute">${fmtD(bo)}</div></div>
+  <div class="card"><div class="mute">${fdl?'次の予約開始まで':'ホテル予約'}</div><div class="big">${fdl?bd+'日':'—'}</div><div class="mute">${fdl?esc(fdl.n)+'<br>'+fmtD(bo):'ディズニーホテルの泊がありません'}</div></div>
   <div class="card"><div class="mute">旅行総額（見込み） <span class="tag t-est">推定</span></div><div class="big">${yen(cc.after)}</div><div class="mute">1人 ${yen(cc.per)}・${budgetJudge(t,cc.after)?`予算${budgetLabel(t)}：<span style="color:${budgetJudge(t,cc.after).col}">${budgetJudge(t,cc.after).txt}</span>`:'予算未設定'}</div></div>
-  <div class="card"><div class="mute">2日目の攻略見込み <span class="tag t-est">推定</span></div><div class="big">${pl.rides}施設</div><div class="mute">待ち計${pl.waitT}分・歩行${pl.walkKm.toFixed(1)}km・休憩${pl.rests}回</div></div>
+  <div class="card"><div class="mute">${rd?md(rd.date)+'の攻略見込み':'パークの日'} <span class="tag t-est">推定</span></div><div class="big">${pl?pl.rides+'施設':'—'}</div><div class="mute">${pl?`待ち計${pl.waitT}分・歩行${pl.walkKm.toFixed(1)}km・休憩${pl.rests}回`:'パークに行く日が未設定'}</div></div>
  </div>
- <div class="card"><h3>次にやること</h3>${todo.map(([a,b,u,st])=>`<div style="padding:8px 0;border-bottom:1px solid var(--line)">${st!=null?`<button type="button" class="sm" style="float:right" data-step="${st}">入力する</button>`:''}<b>${esc(a)}</b> ${u?'<span class="tag t-todo">優先</span>':''}<div class="mute">${esc(b)}</div></div>`).join('')}</div>
+ <div class="card"><h3>予約・手配のスケジュール</h3>${deadlineList(t,6)}<p class="mute"><button type="button" class="sm" data-step="6">すべて見る</button></p></div>
+ <div class="card"><h3>入力が残っている項目</h3>${todo.map(([a,b,u,st])=>`<div style="padding:8px 0;border-bottom:1px solid var(--line)">${st!=null?`<button type="button" class="sm" style="float:right" data-step="${st}">入力する</button>`:''}<b>${esc(a)}</b> ${u?'<span class="tag t-todo">優先</span>':''}<div class="mute">${esc(b)}</div></div>`).join('')}</div>
  <div class="card"><h3>実装状況（正直版）</h3><div class="mute">このアプリで実際に動く機能と、まだ動かない機能の一覧です。</div>${statusTable()}</div>`;
 }
 function statusTable(){const rows=[
@@ -370,9 +413,10 @@ function statusTable(){const rows=[
  return `<table class="stack"><thead><tr><th>機能</th><th>状態</th><th>備考</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${r[0]}</td><td><span class="tag ${r[1]==='動作'?'t-real':r[1]==='未実装'?'t-todo':'t-est'}">${r[1]}</span></td><td>${r[2]}</td></tr>`).join('')}</tbody></table>`}
 
 function vPark(){
- const t=T(),ms=mems(t),di=Math.min(UI.day,t.days.length-1),d=t.days[di];
+ const t=T(),pdays=parkDays(t);if(!pdays.length)return `<h2>AIパーク攻略</h2><div class="card"><p>パークに行く日がまだありません。</p><button type="button" class="pri" data-step="2">日ごとの予定を決める</button></div>`;
+ const di=Math.min(UI.day,pdays.length-1),d=pdays[di],ms=dayWho(t,d);
  const cid=UI.course??t.course,course=COURSES.find(c=>c.id===cid);
- const happy=!!HOTELS.find(h=>h.id===t.hotelPick)?.he;
+ const happy=!!HOTELS.find(h=>h.id===nightBefore(t,d.date)?.hotel)?.he;
  const lv=LIVE[d.park];const live=lv&&lv.src==='live'?Object.assign({at:tm(new Date().toTimeString().slice(0,5))},Object.fromEntries(Object.entries(lv).filter(([k,v])=>Array.isArray(v)).map(([k,v])=>[k,v[1]==='OPERATING'?(v[0]??0):999]))):null;
  const done=new Set(Object.keys(t.done[d.date]||{}));
  const from=UI.nowFrom||d.from;
@@ -383,10 +427,10 @@ function vPark(){
  const sg=t.split?splitGroups(ms):null;
  const mx={w:Math.max(...cmp.map(x=>x.p.waitT),1),k:Math.max(...cmp.map(x=>x.p.walkKm),1),r:Math.max(...cmp.map(x=>x.p.rides),1)};
  return `<h2>AIパーク攻略</h2>
- <div class="card"><div class="row" role="group" aria-label="日付">${t.days.map((x,i)=>`<button class="sm" data-day="${i}" aria-pressed="${i===di}">${x.date.slice(5).replace('-','/')} ${x.park}</button>`).join('')}</div>
+ <div class="card"><div class="row" role="group" aria-label="日付">${pdays.map((x,i)=>`<button class="sm" data-day="${i}" aria-pressed="${i===di}">${md(x.date)} ${x.park==='TDL'?'ランド':'シー'}</button>`).join('')}</div>
  <div class="g2" style="margin-top:10px"><div><label for="crs">攻略コース</label><select id="crs">${COURSES.map(c=>`<option value="${c.id}" ${c.id===cid?'selected':''}>${c.id}. ${c.n}</option>`).join('')}</select></div>
  <div><label for="crowd">混雑レベル <span class="tag t-est">推定</span></label><select id="crowd">${[1,2,3,4,5].map(i=>`<option value="${i}" ${i===t.crowd?'selected':''}>${i}：${['','空いている','やや空き','普通','混雑','大混雑'][i]}</option>`).join('')}</select></div></div>
- <p class="mute" style="margin:.6em 0 0">${esc(PARK[d.park].ja)}・${from}〜${d.to}・${ms.length}名・同行者の立ち待ち上限 ${group(ms).stand}分を反映${happy&&tm(from)<=570?'・ディズニーホテル宿泊者の早期入園（15分）を考慮':''}</p></div>
+ <p class="mute" style="margin:.6em 0 0">${esc(PARK[d.park].ja)}・${esc(TKT.find(x=>x[0]===d.ticket)[1])}・${from}〜${d.to}・${ms.length}名・同行者の立ち待ち上限 ${group(ms).stand}分を反映${happy&&tm(from)<=570?'・ディズニーホテル宿泊者の早期入園（15分）を考慮':''}</p></div>
 
  <div class="card"><h3>8コース比較 <span class="tag t-est">推定</span></h3><div class="scroll"><table class="cmp"><thead><tr><th>コース</th><th class="n">体験数</th><th class="n">待ち合計</th><th class="n">歩行</th><th class="n">休憩</th><th class="n">DPA追加費用</th><th>快適性</th></tr></thead><tbody>
  ${cmp.map(({c,p})=>`<tr ${c.id===cid?'style="background:var(--soft)"':''}><td><b>${c.id}. ${c.n}</b><div class="mute">${esc(c.d)}</div></td><td class="n">${p.rides}</td><td class="n">${p.waitT}分</td><td class="n">${p.walkKm.toFixed(1)}km</td><td class="n">${p.rests}回</td><td class="n">${yen(p.dpaCost)}</td><td style="min-width:90px"><div class="bar"><i style="width:${p.comfort}%"></i></div><span class="mute">${p.comfort}</span></td></tr>`).join('')}
@@ -409,33 +453,34 @@ function vPark(){
  ${ATTR.filter(a=>a.p===d.park).map(a=>{const s=lv&&lv.src==='live'?lv[a.id]:SNAP[a.id];return [a,s]}).sort((x,y)=>(y[1]?.[0]??-1)-(x[1]?.[0]??-1)).map(([a,s])=>`<tr><td>${esc(a.ja)}${a.thr===2?' <span class="mute">絶叫</span>':''}</td><td class="n">${s&&s[0]!=null?s[0]+'分':(s&&s[1]?esc(s[1]==='OPERATING'?'—':s[1]):'—')}</td><td class="n">${a.dpa?yen(a.dpa):a.dpaFlag?'対象':''}</td><td class="n">${a.base?a.base+'分':'—'}</td></tr>`).join('')}
  </tbody></table></div><p class="mute">出典：ThemeParks.wiki API。「推定（標準）」は混雑レベル3・日中の想定待ちで、過去データの蓄積前の初期値です。</p></div>`;
 }
+const curPD=t=>{const p=parkDays(t);return p[Math.min(UI.day,p.length-1)]};
 bind.park=()=>{
  const t=T();
  document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{UI.day=+b.dataset.day;UI.nowFrom=null;render()});
  $('#crs').onchange=e=>{UI.course=+e.target.value;render()};
  $('#crowd').onchange=e=>{t.crowd=+e.target.value;save();render()};
- document.querySelectorAll('[data-done]').forEach(c=>c.onchange=()=>{const d=t.days[Math.min(UI.day,t.days.length-1)].date;t.done[d]=t.done[d]||{};if(c.checked)t.done[d][c.dataset.done]=1;else delete t.done[d][c.dataset.done];save();render()});
- $('#replan').onclick=()=>{const n=new Date();const m=n.getHours()*60+n.getMinutes();const d=t.days[Math.min(UI.day,t.days.length-1)];UI.nowFrom=hm(Math.max(tm(d.from),Math.min(m,tm(d.to)-30)));render()};
+ document.querySelectorAll('[data-done]').forEach(c=>c.onchange=()=>{const d=curPD(t).date;t.done[d]=t.done[d]||{};if(c.checked)t.done[d][c.dataset.done]=1;else delete t.done[d][c.dataset.done];save();render()});
+ $('#replan').onclick=()=>{const n=new Date();const m=n.getHours()*60+n.getMinutes();const d=curPD(t);UI.nowFrom=hm(Math.max(tm(d.from),Math.min(m,tm(d.to)-30)));render()};
  const rs=$('#reset');if(rs)rs.onclick=()=>{UI.nowFrom=null;render()};
- $('#getLive').onclick=async e=>{e.target.textContent='取得中…';await fetchLive(t.days[Math.min(UI.day,t.days.length-1)].park);render()};
- const sp=$('#showSplit');if(sp)sp.onclick=()=>{const d=t.days[Math.min(UI.day,t.days.length-1)],ms=mems(t),sg=splitGroups(ms),course=COURSES.find(c=>c.id===(UI.course??t.course));
-  $('#splitOut').innerHTML=sg.map((g,i)=>{const p=plan({park:d.park,from:d.from,to:d.to,course,ms:g,crowd:t.crowd,trip:t,shows:t.shows});return `<h3 style="margin-top:12px">${'AB'[i]}班（${p.rides}施設・待ち${p.waitT}分）</h3><ol class="tl">${p.items.map(it=>`<li class="${it.kind}"><span class="t">${hm(it.t)}</span><span></span><span><b>${esc(it.n)}</b><div class="k">${esc(it.k||'')}</div></span></li>`).join('')}</ol>`}).join('')};
+ $('#getLive').onclick=async e=>{e.target.textContent='取得中…';await fetchLive(curPD(t).park);render()};
+ const sp=$('#showSplit');if(sp)sp.onclick=()=>{const d=curPD(t),ms=dayWho(t,d),sg=splitGroups(ms),course=COURSES.find(c=>c.id===(UI.course??t.course));
+  const ms2=dayWho(t,d);$('#splitOut').innerHTML=sg.map((g,i)=>{const p=plan({park:d.park,from:d.from,to:d.to,course,ms:g,crowd:t.crowd,trip:t,shows:t.shows});return `<h3 style="margin-top:12px">${'AB'[i]}班（${p.rides}施設・待ち${p.waitT}分）</h3><ol class="tl">${p.items.map(it=>`<li class="${it.kind}"><span class="t">${hm(it.t)}</span><span></span><span><b>${esc(it.n)}</b><div class="k">${esc(it.k||'')}</div></span></li>`).join('')}</ol>`}).join('')};
 };
 
 function vHotel(){
- const t=T(),ms=mems(t),n=ms.length,g=group(ms),ni=nights(t);
+ const t=T(),ms=mems(t),n=ms.length,g=group(ms),ni=Math.max(1,t.nights.filter(x=>x.hotel!=='none').length);
  const elder=ms.filter(m=>['a65','a75'].includes(m.age)).length,weak=g.speed<60||g.rest===2||elder>=2;
  const wA=weak?.5:.3,wP=weak?.3:.5,wB=.2;
- const parks=[...new Set(t.days.map(d=>d.park))];
+ const parks=[...new Set(parkDays(t).map(d=>d.park))];if(!parks.length)parks.push('TDL','TDS');
  const rows=HOTELS.map(h=>{const rp=t.roomPrice[h.id]??Math.round((h.lo+h.hi)/2),r=rooms(n,h.cap),tot=rp*r*ni;const acc=parks.reduce((s,p)=>s+h.acc[p],0)/parks.length;return{h,rp,r,tot,acc}});
  const minT=Math.min(...rows.map(x=>x.tot)),maxT=Math.max(...rows.map(x=>x.tot));
  rows.forEach(x=>{const ps=maxT===minT?1:1-(x.tot-minT)/(maxT-minT),as=Math.max(0,1-x.acc/40),bs=x.h.he?1:0;x.score=Math.round((ps*wP+as*wA+bs*wB)*100)});
  rows.sort((a,b)=>b.score-a.score);
- const nightsList=Array.from({length:ni},(_,i)=>{const d=new Date(t.start+'T00:00');d.setDate(d.getDate()+i);return d.toISOString().slice(0,10)});
+ const nightsList=t.nights.filter(x=>HOTELS.find(h=>h.id===x.hotel)?.k==='ディズニーホテル').map(x=>x.date);
  return `<h2>ホテル検索・分析</h2>
- <div class="card"><h3>予約開始日時（客室のみ）</h3>${nightsList.map(s=>{const b=bookOpen(s);return `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0"><span>${s.replaceAll('-','/')} 宿泊分</span><b>${fmtD(b)}</b><span class="mute">あと${daysTo(b)}日</span></div>`}).join('')}
+ <div class="card"><h3>ディズニーホテルの予約開始日時（客室のみ）</h3>${nightsList.length?'':'<p class="mute">ディズニーホテルに泊まる日がありません。</p>'}${nightsList.map(s=>{const b=bookOpen(s);return `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0"><span>${s.replaceAll('-','/')} 宿泊分</span><b>${fmtD(b)}</b><span class="mute">あと${daysTo(b)}日</span></div>`}).join('')}
  <p class="mute">ルール：宿泊日の4か月前の同日11:00。同日がない月は翌月1日11:00（公式ホテルページの案内を検索で確認、2026-12-16）。連泊を1回の予約で取れる範囲・バケーションパッケージの受付開始（5〜6か月前と情報が割れている）は公式で要確認 <span class="tag t-todo">要確認</span>。人気客室は発売直後に埋まる傾向。</p></div>
- <div class="card"><h3>総合評価（${n}名・${ni}泊・${weak?'移動負担を重視':'料金を重視'}）</h3><p class="mute">評価＝料金${Math.round(wP*100)}%＋パークへのアクセス${Math.round(wA*100)}%＋ディズニーホテル特典${Math.round(wB*100)}%。同行者の体力・休憩条件・年齢構成から重みを自動調整。</p>
+ <div class="card"><h3>総合評価（${n}名・${ni}泊すべて同じホテルにした場合・${weak?'移動負担を重視':'料金を重視'}）</h3><p class="mute">評価＝料金${Math.round(wP*100)}%＋パークへのアクセス${Math.round(wA*100)}%＋ディズニーホテル特典${Math.round(wB*100)}%。同行者の体力・休憩条件・年齢構成から重みを自動調整。</p>
  <div class="scroll"><table><thead><tr><th>ホテル</th><th class="n">評価</th><th class="n">部屋数</th><th class="n">1室1泊</th><th class="n">宿泊総額</th><th class="n">移動</th></tr></thead><tbody>
  ${rows.map(x=>`<tr ${t.hotel.includes(x.h.id)?'style="background:var(--soft)"':''}><td><b>${esc(x.h.n)}</b>${t.hotel.includes(x.h.id)?' <span class="tag t-est">候補</span>':''}<div class="mute">${esc(x.h.k)}・定員${x.h.cap}名/室 <span class="tag ${x.h.capS==='src'?'t-real':'t-est'}">${x.h.capS==='src'?'出典あり':'推定'}</span></div></td><td class="n"><b>${x.score}</b></td><td class="n">${x.r}室</td><td class="n">${yen(x.rp)}</td><td class="n">${yen(x.tot)}</td><td class="n">約${Math.round(x.acc)}分</td></tr>`).join('')}
  </tbody></table></div><p class="mute">料金は ${'1室1泊'} の推定値（季節・客室で大きく変動）。下で実際の価格を入力すると評価に反映されます。</p></div>
@@ -463,18 +508,18 @@ bind.hotel=()=>{const t=T();
 
 function vCost(){
  const t=T(),cc=costCalc(t);
- const tiers=Object.entries(TIERS).map(([k,v])=>{const cp=Object.assign({},t,{tier:k,costOverride:{}});const h=HOTELS.find(x=>x.id===t.hotelPick);if(!t.roomPrice[h.id]){cp.roomPrice=Object.assign({},t.roomPrice,{[h.id]:v.room==='lo'?h.lo:v.room==='hi'?h.hi:Math.round((h.lo+h.hi)/2)})}return[k,v,costCalc(cp)]});
+ const tiers=Object.entries(TIERS).map(([k,v])=>[k,v,costCalc(Object.assign({},t,{tier:k,costOverride:{}}))]);
  const mx=Math.max(...tiers.map(x=>x[2].after));
  const act=t.actual.reduce((s,a)=>s+a.amt,0);
  return `<h2>旅行費用</h2>
  <div class="g3"><div class="card"><div class="mute">総額（割引後）</div><div class="big">${yen(cc.after)}</div></div><div class="card"><div class="mute">1人あたり（${cc.n}名）</div><div class="big">${yen(cc.per)}</div></div><div class="card">${budgetJudge(t,cc.after)?`<div class="mute">予算 ${budgetLabel(t)}</div><div class="big" style="font-size:22px;color:${budgetJudge(t,cc.after).col}">${budgetJudge(t,cc.after).txt}</div>`:'<div class="mute">予算</div><div class="big">未設定</div><div class="mute">下の「予算」で範囲を選ぶか入力</div>'}</div></div>
  <div class="card"><h3>プラン比較 <span class="tag t-est">推定</span></h3>${tiers.map(([k,v,c])=>`<div style="margin:8px 0"><div class="row" style="justify-content:space-between"><button class="sm" data-tier="${k}" aria-pressed="${t.tier===k}">${v.n}</button><span><b>${yen(c.after)}</b> <span class="mute">1人 ${yen(c.per)}</span></span></div><div class="bar" style="margin-top:4px"><i style="width:${c.after/mx*100}%"></i></div></div>`).join('')}
- <p class="mute">食事（1人1日）：節約4,000円〜プレミアム15,000円、グッズ（1人）：3,000〜25,000円、DPA：1日0〜4枚×平均1,800円で試算。ボタンで選んだプランが下の内訳に入ります。</p></div>
+ <p class="mute">食事（1人1日）：節約4,000円〜プレミアム15,000円、グッズ（1人）：3,000〜25,000円、DPA：パーク1日0〜4枚×平均1,800円で試算。宿泊費は選んだホテルのまま。ボタンで選んだプランが下の内訳に入ります。</p></div>
  <div class="card"><h3>内訳（自由に上書きできます）</h3><div class="scroll"><table><thead><tr><th>項目</th><th class="n">自動計算</th><th>上書き</th></tr></thead><tbody>
  ${CATS.map(([k,n])=>`<tr><td>${n}</td><td class="n">${yen(costCalc(Object.assign({},t,{costOverride:{}})).c[k])}</td><td style="min-width:130px"><input type="number" inputmode="numeric" data-ov="${k}" value="${t.costOverride[k]??''}" placeholder="—" aria-label="${n}を上書き"></td></tr>`).join('')}
  ${cc.corpOff?`<tr><td>コーポレートプログラム割引（ホテル10%）</td><td class="n">−${yen(cc.corpOff)}</td><td class="mute">自動</td></tr>`:''}<tr><td>JCBポイント等の利用額</td><td class="n"></td><td><input type="number" inputmode="numeric" id="pts" value="${t.discounts.pts||''}" placeholder="0"></td></tr><tr><td>その他の割引（合計額）</td><td class="n"></td><td><input type="number" inputmode="numeric" id="disc" value="${t.discounts.other||''}" placeholder="0"></td></tr>
  <tr><td><b>合計</b></td><td class="n"><b>${yen(cc.after)}</b></td><td></td></tr></tbody></table></div>
- <p class="mute">ホテル：${esc(cc.h.n)} ${yen(cc.rp)}×${cc.rooms}室×${cc.ni}泊。チケット：年齢区分から大人・中人・小人を自動判定、日別の価格レベルは旅行プランで設定。</p></div>
+ <p class="mute">宿泊費は泊ごとのホテル・料金の合計（旅行プランの手順4）。チケットは入園する人・日・券種ごとに計算（手順3）。食事は移動などの日を6割で計算。</p></div>
  <div class="card"><h3>交通・予算の条件</h3><div class="grid">
  <div><label for="tm">移動手段</label><select id="tm"><option value="car" ${t.trans.mode==='car'?'selected':''}>車</option><option value="train" ${t.trans.mode==='train'?'selected':''}>電車・新幹線</option></select></div>
  ${t.trans.mode==='car'?[['km','片道距離（km）'],['kmpl','燃費（km/L）'],['gas','ガソリン単価（円/L）'],['toll','高速料金 片道（円）'],['park','駐車場 1泊（円）'],['cars','台数']].map(([k,n])=>`<div><label for="tr-${k}">${n}</label><input id="tr-${k}" data-tr="${k}" type="number" inputmode="decimal" value="${t.trans[k]}"></div>`).join(''):`<div><label for="tr-train">片道運賃 1人（円）</label><input id="tr-train" data-tr="train" type="number" inputmode="numeric" value="${t.trans.train}"></div>`}
@@ -499,13 +544,16 @@ bind.cost=()=>{const t=T();
 /* ---------- 入力の共通部品（ボタン選択・委譲イベント） ---------- */
 const seg=(path,opts,cur,num)=>`<div class="seg" role="group">${opts.map(([v,l])=>`<button type="button" data-set="${path}" data-v="${v}"${num?' data-num="1"':''} aria-pressed="${String(v)===String(cur)}">${l}</button>`).join('')}</div>`;
 const field=(label,html)=>`<div class="fld"><div class="fl">${label}</div>${html}</div>`;
-function mkDays(t){const s=new Date(t.start+'T00:00'),e=new Date(t.end+'T00:00');const out=[];for(let d=new Date(s),i=0;d<=e&&i<10;d.setDate(d.getDate()+1),i++){const ds=ymd(d);out.push(t.days.find(x=>x.date===ds)||{date:ds,park:i%2?'TDL':'TDS',from:'09:00',to:'21:00'})}if(out.length)t.days=out;t.ticketLv=t.days.map((_,i)=>t.ticketLv[i]||4)}
+function mkDays(t){const s=new Date(t.start+'T00:00'),e=new Date(t.end+'T00:00');const out=[];for(let d=new Date(s),i=0;d<=e&&i<15;d.setDate(d.getDate()+1),i++){const ds=ymd(d);out.push(t.days.find(x=>x.date===ds)||{date:ds,type:'park',park:i%2?'TDL':'TDS',ticket:'1day',lv:4,from:'09:00',to:'21:00',who:null})}if(out.length)t.days=out;syncNights(t)}
 function setPath(p,raw,num){const t=T();const v=num?(raw===''?0:+raw):raw==='true'?true:raw==='false'?false:raw;const [k,a,b]=p.split('.');
  if(k==='t'){t[a]=v;if(a==='start'||a==='end'){if(t.end<t.start)t.end=t.start;mkDays(t)}if(a==='course')UI.course=null;if(a==='hotelPick'&&!t.hotel.includes(v))t.hotel.push(v)}
  else if(k==='m'){const m=S.members.find(x=>x.id===a);if(!m)return;m[b]=v;if(b==='age')m.ageNote='';
   if(b==='ageNote'){const nx=mems(t).find(x=>x.ageNote);UI.force={['m-'+a]:false};if(nx){UI.force['m-'+nx.id]=true;UI.openM=nx.id}}}
- else if(k==='d'){t.days[+a][b]=v}
- else if(k==='lv'){t.ticketLv[+a]=v}
+ else if(k==='d'){const d=t.days[+a];d[b]=v;if(b==='ticket'){d.from=TKT_FROM[v]}if(b==='type'&&v==='park'&&!d.park)d.park='TDL'}
+ else if(k==='who'){const d=t.days[+a],all=t.members.slice();let w=d.who?d.who.slice():all;w=w.includes(b)?w.filter(x=>x!==b):[...w,b];d.who=w.length===all.length?null:w}
+ else if(k==='n'){const n=t.nights[+a];if(b==='price')n.price=raw===''?null:+raw;else n[b]=v}
+ else if(k==='alln'){t.nights.forEach(n=>n.hotel=raw)}
+ else if(k==='lv'){t.days[+a].lv=v}
  else if(k==='disc'){t.discounts[a]=v}
  else if(k==='tr'){t.trans[a]=v}
  else if(k==='rp'){if(raw==='')delete t.roomPrice[a];else t.roomPrice[a]=v}
@@ -547,9 +595,9 @@ function ageSteppers(t){const cnt=Object.fromEntries(AGES.map(([k])=>[k,0]));mem
  return `<div class="ages">${AGES.map(([k,n])=>`<div class="age"><span>${n}</span><div class="stepper"><button type="button" data-dec="${k}" aria-label="${n}を減らす">−</button><output>${cnt[k]}</output><button type="button" data-inc="${k}" aria-label="${n}を増やす">＋</button></div></div>`).join('')}</div>`}
 
 /* ---------- 旅行プラン：手順に沿った入力 ---------- */
-const STEPS=['日程・人数','同行者の条件','パークと時間','ホテル','攻略の方針','予算・割引・交通','確認'];
+const STEPS=['日程・人数','同行者の条件','日ごとの予定','宿泊','攻略の方針','予算・割引・交通','確認'];
 function stepDone(t,i){const ms=mems(t);const d=t.discounts;
- return [t.start&&t.end&&ms.length>0, ms.length>0&&ms.every(m=>!m.ageNote), !!(t.wiz&&t.wiz[2]), !!(t.wiz&&t.wiz[3])&&t.roomPrice[t.hotelPick]!=null,
+ return [t.start&&t.end&&ms.length>0, ms.length>0&&ms.every(m=>!m.ageNote), !!(t.wiz&&t.wiz[2])&&t.days.every(d=>d.type!=='park'||dayWho(t,d).length>0), !!(t.wiz&&t.wiz[3])&&t.nights.every(n=>nightPriceKnown(t,n)),
   !!(t.wiz&&t.wiz[4]), (t.budgetMin||t.budgetMax)&&d.jcb!=='unknown'&&d.fan!=='unknown'&&d.corp!=='unknown', false][i]}
 function firstTodo(t){for(let i=0;i<6;i++)if(!stepDone(t,i))return i;return 6}
 function vPlan(){
@@ -561,8 +609,8 @@ function vPlan(){
  <section class="card"><h3>${st+1}. ${STEPS[st]}</h3>${body}</section>
  <div class="wnav">${st>0?`<button type="button" data-step="${st-1}">戻る</button>`:'<span></span>'}${st<6?`<button type="button" class="pri" data-next="${st}">次へ：${STEPS[st+1]}</button>`:'<a href="#park"><button type="button" class="pri">攻略プランを見る</button></a>'}</div>`;
 }
-const wz1=t=>`<div class="g2">${field('出発日',`<input id="w-start" type="date" data-in="t.start" value="${t.start}">`)}${field('最終日',`<input id="w-end" type="date" data-in="t.end" value="${t.end}">`)}</div>
- <p class="mute">${t.days.length}日間・${nights(t)}泊</p>
+const wz1=t=>`<div class="g2">${field('出発日（家を出る日）',`<input id="w-start" type="date" data-in="t.start" value="${t.start}">`)}${field('帰宅日（家に帰る日）',`<input id="w-end" type="date" data-in="t.end" value="${t.end}">`)}</div>
+ <p class="mute">${t.days.length}日間・${t.nights.length}泊。前泊・後泊や移動だけの日も含めた全日程を入れてください。入園する日は次の手順で選びます。</p>
  ${field('行く人数（年齢区分ごとに ＋ −）',ageSteppers(t))}
  <p class="mute">合計 ${mems(t).length}名。次の手順で一人ずつ条件を決めます。</p>
  ${S.members.filter(m=>!t.members.includes(m.id)).length?field('前回の同行者から追加',`<div class="row">${S.members.filter(m=>!t.members.includes(m.id)).map(m=>`<button type="button" class="sm" data-reuse="${m.id}">＋ ${esc(m.label)}</button>`).join('')}</div>`):''}
@@ -571,24 +619,39 @@ const wz2=t=>{const ms=mems(t);const open=UI.openM||ms.find(m=>m.ageNote)?.id;
  return `<p class="mute">一人ずつ開いてボタンで選び、「この内容で確定」を押してください。年齢だけで体力や好みは決めません。</p>
  ${ms.map(m=>memberCard(m,m.id===open)).join('')||'<p>前の手順で人数を入れてください。</p>'}
  <p class="mute">${ms.filter(m=>!m.ageNote).length}/${ms.length}名 確定済み</p>`};
-const wz3=t=>{t.wiz[2]=1;save();return `${t.days.map((d,i)=>`<div class="day"><b>${d.date.slice(5).replace('-','/')}（${'日月火水木金土'[new Date(d.date+'T00:00').getDay()]}）</b>
- ${seg(`d.${i}.park`,[['TDL','ランド'],['TDS','シー']],d.park)}
+const wz3=t=>{t.wiz[2]=1;save();const ms=mems(t);return `<p class="mute">日ごとに「何をする日か」を選びます。パークの日は、行く人・券種・時間も選べます。</p>
+ ${t.days.map((d,i)=>{const nb=nightBefore(t,d.date),we=isWeekend(d.date),warn=d.type==='park'&&((d.ticket==='after3'&&!we)||(d.ticket==='after5'&&we));const who=dayWho(t,d);
+ return `<div class="day"><div class="row" style="justify-content:space-between"><b>${md(d.date)}${i===0?' 出発日':i===t.days.length-1?' 帰宅日':''}</b><span class="mute">${nb?'前夜：'+esc(hotelName(nb)):'前夜：自宅など'}</span></div>
+ ${seg(`d.${i}.type`,DTYPE,d.type)}
+ ${d.type==='park'?`${field('パーク',seg(`d.${i}.park`,[['TDL','ランド'],['TDS','シー']],d.park))}
+ ${field('チケット',seg(`d.${i}.ticket`,TKT.map(([k,n])=>[k,n]),d.ticket))}
+ ${warn?`<div class="notice" style="color:#b03a3a">${d.ticket==='after3'?'アフター3は休日（土日祝）限定です。この日は平日です。':'アフター5は平日限定です。この日は土日です。'}（祝日の判定は未対応）</div>`:''}
  <div class="g2">${field('入園',`<input id="w-f${i}" type="time" data-in="d.${i}.from" value="${d.from}">`)}${field('退園',`<input id="w-t${i}" type="time" data-in="d.${i}.to" value="${d.to}">`)}</div>
- ${field('チケット価格（大人）<span class="tag t-est">推定</span>',`<select id="w-l${i}" data-in="lv.${i}" data-num="1">${Object.entries(TICKET).map(([k,v])=>`<option value="${k}" ${+k===(t.ticketLv[i]||4)?'selected':''}>${yen(v[0])}${v[3]==='est'?'（推定）':''}</option>`).join('')}</select>`)}</div>`).join('')}
+ ${d.ticket==='1day'?field('1デーの大人価格 <span class="tag t-est">推定</span>',`<select id="w-l${i}" data-in="lv.${i}" data-num="1">${Object.entries(TICKET).map(([k,v])=>`<option value="${k}" ${+k===(d.lv||4)?'selected':''}>${yen(v[0])}${v[3]==='est'?'（推定）':''}</option>`).join('')}</select>`):`<p class="mute">価格は公式の最低価格（大人${yen(TKT_MIN[d.ticket][0])}〜）で計算</p>`}
+ ${field(`入園する人（${who.length}/${ms.length}名）`,`<div class="seg">${ms.map(m=>`<button type="button" data-set="who.${i}.${m.id}" data-v="1" aria-pressed="${who.includes(m)}">${esc(m.label)}</button>`).join('')}</div>`)}
+ ${who.length<ms.length?`<p class="mute">入園しない人：${ms.filter(m=>!who.includes(m)).map(m=>esc(m.label)).join('、')}（チケット代は計算に入れません）</p>`:''}`
+ :`<p class="mute">${{travel:'チケット代はかかりません。移動時間に合わせて、前泊・後泊を次の手順で選べます。',relax:'ホテルや周辺（イクスピアリなど）で過ごす日。チケット代はかかりません。',other:'東京観光など、パーク以外の予定の日。'}[d.type]}</p>`}
+ </div>`}).join('')}
  <details data-k="shows"><summary>ショー・パレードの時刻を入れる（任意・${t.shows.length}件）</summary>
  ${t.shows.map((s,i)=>`<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0"><span>${s.park==='TDL'?'ランド':'シー'} ${s.time} ${esc(s.name)}${s.sample?' <span class="tag t-smp">サンプル</span>':''}</span><button type="button" class="sm" data-sdel="${i}">削除</button></div>`).join('')}
  <div class="g2" style="margin-top:8px">${field('パーク',`<select id="sp"><option value="TDL">ランド</option><option value="TDS">シー</option></select>`)}${field('開始',`<input id="st" type="time" value="14:00">`)}</div>${field('名称',`<input id="sn" placeholder="例：昼のパレード">`)}
  <div class="row"><label class="row"><input type="checkbox" id="sm"> 必ず見る</label><button type="button" class="pri sm" id="sAdd">追加</button><button type="button" class="sm" id="sSmp">サンプルを入れる</button></div></details>`};
-const wz4=t=>{t.wiz[3]=1;save();const n=mems(t).length,ni=nights(t),h=HOTELS.find(x=>x.id===t.hotelPick)||HOTELS[0];
- return `<p class="mute">泊まるホテルを1つ選びます。${n}名・${ni}泊での部屋数と目安の総額です。</p>
- <div class="opts">${HOTELS.map(x=>{const rp=t.roomPrice[x.id]??Math.round((x.lo+x.hi)/2),r=rooms(n,x.cap);return `<button type="button" class="opt" data-set="t.hotelPick" data-v="${x.id}" aria-pressed="${x.id===t.hotelPick}"><b>${esc(x.n)}</b><span>${esc(x.k)}・${r}室・パークまで約${Math.round((x.acc.TDL+x.acc.TDS)/2)}分</span><span>目安 ${yen(rp*r*ni)}${t.roomPrice[x.id]==null?'（推定）':''}</span></button>`}).join('')}</div>
- ${field(`${esc(h.n)}の1室1泊の料金（公式で調べた金額）`,`<input id="w-rp" type="number" inputmode="numeric" data-in="rp.${h.id}" value="${t.roomPrice[h.id]??''}" placeholder="推定 ${yen(h.lo)}〜${yen(h.hi)}">`)}
+const wz4=t=>{t.wiz[3]=1;save();const n=mems(t).length,opts=NIGHT_OPTS();
+ if(!t.nights.length)return '<p>日帰りの旅程です（泊まる日がありません）。</p>';
+ const pick=(i,cur)=>`<select id="w-nh${i}" data-in="n.${i}.hotel">${opts.map(([k,l])=>`<option value="${k}" ${k===cur?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
+ return `<p class="mute">泊ごとにホテルを選びます。前泊・後泊だけ別のホテルにしたり、泊まらない日を作ったりできます。</p>
+ ${field('全泊まとめて選ぶ',`<div class="opts">${HOTELS.filter(h=>h.k==='ディズニーホテル').concat(HOTELS.filter(h=>h.k!=='ディズニーホテル')).map(h=>`<button type="button" class="opt" data-set="alln" data-v="${h.id}" aria-pressed="${t.nights.every(x=>x.hotel===h.id)}"><b>${esc(h.n)}</b><span>${esc(h.k)}・${rooms(n,h.cap)}室・パークまで約${Math.round((h.acc.TDL+h.acc.TDS)/2)}分</span></button>`).join('')}</div>`)}
+ <h4 class="sub">泊ごとの設定</h4>
+ ${t.nights.map((x,i)=>{const h=HOTELS.find(y=>y.id===x.hotel);const rp=nightPrice(t,x);return `<div class="day"><b>${md(x.date)}の夜</b>${i===0&&t.days[0]&&t.days[0].type==='travel'?' <span class="mute">前泊</span>':''}${i===t.nights.length-1&&t.days[t.days.length-1].type!=='park'&&t.nights.length>1?' <span class="mute">後泊</span>':''}
+ ${field('泊まる場所',pick(i,x.hotel))}
+ ${x.hotel==='other'?field('ホテル名',`<input id="w-nn${i}" data-in="n.${i}.name" value="${esc(x.name)}" placeholder="例：○○ホテル">`):''}
+ ${x.hotel!=='none'?field(`1室1泊の料金（${h?`未入力なら推定 ${yen(rp)}`:'入力してください'}）`,`<input id="w-np${i}" type="number" inputmode="numeric" data-in="n.${i}.price" value="${x.price??''}" placeholder="${h?'推定 '+rp:''}">`)+`<p class="mute">${rooms(n,nightCap(x))}室（定員${nightCap(x)}名/室${h&&h.capS==='src'?'':'・推定'}）${h?`・<a href="${h.url}" rel="noopener">公式ページ</a>`:''}</p>`:''}
+ </div>`}).join('')}
  ${field('予約のしかた',seg('t.bookMode',[['room','ホテルのみ'],['vp','バケーションパッケージ']],t.bookMode))}
- <div class="notice">予約開始：${t.days.slice(0,ni).map(d=>`${d.date.slice(5).replace('-','/')}泊 → <b>${fmtD(bookOpen(d.date))}</b>`).join('<br>')}${t.bookMode==='vp'?'<br>バケーションパッケージの受付開始は公式で要確認。':''}</div>
- <p><a href="${h.url}" rel="noopener">${esc(h.n)} の公式ページ</a>・<a href="#hotel">詳しい比較</a></p>`};
-const wz5=t=>{t.wiz[4]=1;save();const ms=mems(t),d=t.days.reduce((a,b)=>tm(b.to)-tm(b.from)>tm(a.to)-tm(a.from)?b:a,t.days[0]);
+ <p><a href="#hotel">ホテルを詳しく比較する</a></p>`};
+const wz5=t=>{t.wiz[4]=1;save();const pd=parkDays(t);if(!pd.length)return '<p>パークに行く日がありません。手順3で「パークで遊ぶ」日を選んでください。</p>';const d=pd.reduce((a,b)=>tm(b.to)-tm(b.from)>tm(a.to)-tm(a.from)?b:a,pd[0]),ms=dayWho(t,d);
  const g=group(ms);
- return `<p class="mute">同行者の条件（立ち待ち${g.stand}分まで・休憩${['少なめ','ふつう','多め'][g.rest]}）を反映した、${d.date.slice(5).replace('-','/')}（${d.park==='TDL'?'ランド':'シー'}）の試算です。</p>
+ return `<p class="mute">同行者の条件（立ち待ち${g.stand}分まで・休憩${['少なめ','ふつう','多め'][g.rest]}）を反映した、${md(d.date)}（${d.park==='TDL'?'ランド':'シー'}・${d.from}〜${d.to}）の試算です。全パーク日に同じ方針を使い、日ごとの変更は「AIパーク攻略」で。</p>
  <div class="opts">${COURSES.map(c=>{const p=plan({park:d.park,from:d.from,to:d.to,course:c,ms,crowd:t.crowd,trip:t,shows:t.shows});return `<button type="button" class="opt" data-set="t.course" data-v="${c.id}" data-num="1" aria-pressed="${c.id===t.course}"><b>${c.n}</b><span>${esc(c.d)}</span><span>${p.rides}施設・待ち${p.waitT}分・${p.walkKm.toFixed(1)}km・DPA ${yen(p.dpaCost)}</span></button>`}).join('')}</div>
  ${field('混み具合の想定',seg('t.crowd',[[1,'空いている'],[2,'やや空き'],[3,'ふつう'],[4,'混雑'],[5,'大混雑']],t.crowd,1))}
  ${field('グループで別行動',seg('t.split',[['true','してもよい'],['false','しない']],String(t.split)))}`};
@@ -605,11 +668,14 @@ const wz6=t=>{const cc=costCalc(t);const tiers=Object.entries(TIERS);const j=bud
  ${field('出発地',`<input id="w-org" data-in="t.origin" value="${esc(t.origin)}" placeholder="例：○○県○○市">`)}
  ${t.trans.mode==='car'?`<div class="g2">${[['km','片道距離（km）'],['toll','高速料金・片道（円）'],['park','駐車場・1泊（円）'],['cars','台数']].map(([k,n])=>field(n,`<input id="w-${k}" type="number" inputmode="numeric" data-in="tr.${k}" value="${t.trans[k]}">`)).join('')}</div>`:field('運賃・1人片道（円）',`<input id="w-train" type="number" inputmode="numeric" data-in="tr.train" value="${t.trans.train}">`)}
  <p class="mute">細かい内訳の上書きや旅行後の実績は「旅行費用」で。</p>`};
-const wz7=t=>{const cc=costCalc(t),ms=mems(t),h=HOTELS.find(x=>x.id===t.hotelPick),c=COURSES.find(x=>x.id===t.course),j=budgetJudge(t,cc.after);
- const rows=[[0,'日程',`${t.start.replaceAll('-','/')}〜${t.end.slice(5).replace('-','/')}（${nights(t)}泊）`],[1,'同行者',`${ms.length}名（${ms.filter(m=>!m.ageNote).length}名確定）`],
-  [2,'パーク',t.days.map(d=>`${d.date.slice(5).replace('-','/')} ${d.park==='TDL'?'ランド':'シー'}`).join('、')],[3,'ホテル',`${h.n}・${cc.rooms}室・予約開始 ${fmtD(bookOpen(t.start))}`],
+const wz7=t=>{const cc=costCalc(t),ms=mems(t),c=COURSES.find(x=>x.id===t.course),j=budgetJudge(t,cc.after),pd=parkDays(t);
+ const rows=[[0,'日程',`${md(t.start)}〜${md(t.end)}（${t.days.length}日・${t.nights.length}泊）`],[1,'同行者',`${ms.length}名（${ms.filter(m=>!m.ageNote).length}名確定）`],
+  [2,'日ごと',t.days.map(d=>`${md(d.date)} ${d.type==='park'?(d.park==='TDL'?'ランド':'シー')+(d.ticket!=='1day'?'（'+(d.ticket==='after3'?'アフター3':'アフター5')+'）':'')+(d.who?`・${dayWho(t,d).length}名`:''):DTYPE_JA[d.type]}`).join('／')],
+  [3,'宿泊',t.nights.map(n=>`${md(n.date)} ${hotelName(n)}`).join('／')||'なし'],
   [4,'攻略',`${c.n}・別行動${t.split?'あり':'なし'}`],[5,'費用',`${yen(cc.after)}（1人 ${yen(cc.per)}）${j?'・'+j.txt:'・予算未設定'}`]];
- return `<table class="sum"><tbody>${rows.map(([i,k,v])=>`<tr><th>${k}</th><td>${esc(v)}${stepDone(t,i)?'':' <span class="tag t-todo">未完了</span>'}</td><td><button type="button" class="sm" data-step="${i}">変更</button></td></tr>`).join('')}</tbody></table>`};
+ return `<table class="sum"><tbody>${rows.map(([i,k,v])=>`<tr><th>${k}</th><td>${esc(v)}${stepDone(t,i)?'':' <span class="tag t-todo">未完了</span>'}</td><td><button type="button" class="sm" data-step="${i}">変更</button></td></tr>`).join('')}</tbody></table>
+ <h4 class="sub">予約・手配のスケジュール</h4>${deadlineList(t)}
+ <p class="mute">日時は旅程から自動計算。「要確認」の項目は公式サイトで最新の条件を確かめてください。</p>`};
 bind.plan=()=>{const t=T();bindMemberExtras(t);
  const nx=document.querySelector('[data-next]');if(nx)nx.onclick=()=>{const i=+nx.dataset.next;if(i===1)mems(t).forEach(m=>{});UI.step=i+1;UI.top=1;UI.openM=null;render()};
  document.querySelectorAll('[data-sdel]').forEach(b=>b.onclick=()=>{t.shows.splice(+b.dataset.sdel,1);save();render()});
@@ -629,15 +695,17 @@ function vSettings(){
  <div class="card"><h3>データの保存場所</h3><p>入力した内容は、この端末のブラウザ内にだけ保存されます（サーバーには送信しません）。機種変更や別端末で使うときは、下のバックアップを使ってください。</p>
  <div class="row"><button id="exp">バックアップをコピー</button><button id="imp">バックアップから復元</button><button id="rst">初期状態（テストケース）に戻す</button></div>
  <textarea id="io" rows="5" style="margin-top:10px" placeholder="ここにバックアップ（JSON）を貼り付けて「復元」"></textarea><p class="mute" id="msg"></p></div>
+ <div class="card"><h3>保存されている同行者</h3><p class="mute">旅行プランで追加した人は保存され、次の旅行でも選べます。不要な人はここで削除します。</p>${S.members.map(m=>`<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0"><span>${esc(m.label)} <span class="mute">${AGEJA[m.age]}${S.trips.some(x=>x.members.includes(m.id))?'・旅行に参加中':''}</span></span><button type="button" class="sm" data-gdel="${m.id}">削除</button></div>`).join('')}</div>
  <div class="card"><h3>データの出典と取得方法</h3><table class="stack"><thead><tr><th>データ</th><th>出典</th><th>方法</th></tr></thead><tbody>
  <tr><td>アトラクション一覧・位置・待ち時間・DPA価格</td><td>ThemeParks.wiki API（無料・ブラウザから直接利用可）</td><td>自動取得／${SNAP_AT}のスナップショット同梱</td></tr>
  <tr><td>標準待ち時間（推定）</td><td>Tonyによる初期値（混雑レベル3・日中想定）</td><td>過去データ蓄積後に置き換え予定</td></tr>
  <tr><td>ホテル料金帯・定員</td><td>推定（一部、castel.jp掲載値）</td><td>手入力で上書き</td></tr>
  <tr><td>予約開始ルール</td><td>東京ディズニーリゾート公式ホテルページの案内（検索結果で確認）</td><td>アプリ内で自動計算</td></tr>
  <tr><td>チケット価格</td><td>第三者サイト掲載値＋補間推定</td><td>手入力・公式で要確認</td></tr></tbody></table></div>
- <div class="card"><h3>このアプリについて</h3><p class="mute">MAGIC COMPASS ver 0.3（Phase 1〜2のプロトタイプ）。非公式の個人用ツールです。予約・購入は必ず公式サイトで行ってください。</p></div>`;
+ <div class="card"><h3>このアプリについて</h3><p class="mute">MAGIC COMPASS ver 0.4（Phase 1〜2のプロトタイプ）。非公式の個人用ツールです。予約・購入は必ず公式サイトで行ってください。</p></div>`;
 }
 bind.settings=()=>{
+ document.querySelectorAll('[data-gdel]').forEach(b=>b.onclick=()=>{const id=b.dataset.gdel;if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='もう一度押すと削除';return}S.members=S.members.filter(m=>m.id!==id);S.trips.forEach(x=>{x.members=x.members.filter(y=>y!==id);x.days.forEach(d=>{if(d.who)d.who=d.who.filter(y=>y!==id)})});save();render()});
  $('#exp').onclick=async()=>{const s=JSON.stringify(S);$('#io').value=s;try{await navigator.clipboard.writeText(s);$('#msg').textContent='コピーしました。メモ帳などに保存してください。'}catch(e){$('#msg').textContent='自動コピーできませんでした。上の欄の文字を選択してコピーしてください。'}};
  $('#imp').onclick=()=>{try{const o=JSON.parse($('#io').value);if(o.v!==1||!Array.isArray(o.members))throw 0;S=o;save();$('#msg').textContent='復元しました。';render()}catch(e){$('#msg').textContent='形式が正しくありません。'}};
  $('#rst').onclick=e=>{if(e.target.dataset.c!=='1'){e.target.dataset.c='1';e.target.textContent='もう一度押すと初期化';return}S=seed();save();render()};
